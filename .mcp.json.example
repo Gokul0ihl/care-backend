@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "jira-mcp": {
+      "type": "http",
+      "url": "https://dev-sv-mcp.g19.studio/mcp/jira",
+      "headers": {
+        "api-key": "<your Jira key from Studio Vault>"
+      }
+    },
+    "github-mcp": {
+      "type": "http",
+      "url": "https://dev-sv-mcp.g19.studio/mcp/github",
+      "headers": {
+        "api-key": "<your GitHub key from Studio Vault>"
+      }
+    }
+  }
+}

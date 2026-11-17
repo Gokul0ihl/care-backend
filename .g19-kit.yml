@@ -1,0 +1,35 @@
+# Written by the G19 engineering kit setup. Re-running setup reads this; don't edit it by hand.
+kit_version: "v0.3.0-4-gb55c606"
+installed: 2026-11-12
+github: Indus-Consulting-Inc/mu-backend-core
+roles: [feature, fix, tester, jira, security]
+variant: backend
+stack_notes: none
+apps: []
+code_roots: [hmis/, care/, config/]
+app_tests: deferred
+dependabot_ecosystems: []
+answers:
+  PROJECT_ALIAS: POH
+  JIRA_PROJECT_KEYS: POH
+  REPO_TYPE: Service
+  REVIEW_LANGUAGE: Python/Django
+  AI_REVIEW: on
+docs_repo: none
+decisions:
+  - "CI workflows not installed by request: nothing under .github/ was added or changed (no kit workflows, scripts, PR template or dependabot entries); app_tests is deferred until they are"
+  - "No .gitignore, .gitattributes or README.md changes in this install, by request (edited in a separate session); .gitignore still needs the kit's lines checked"
+  - "Stack rules for Django/DRF written from the code (no kit stacks/django.md yet)"
+  - "Time zone: the app uses Asia/Kolkata local dates (timezone.localdate()) on purpose, a known deviation from database.md section 5 (ADR-0001, Proposed)"
+  - "Upstream CARE CLAUDE.md replaced by the kit's; its content moved to docs/claude_usage/engineering_context.md"
+  - ".cursorrules kept for now: generic Django guidance, not yet retired; proposed for retirement since AGENTS.md covers Cursor"
+  - "Existing .github/dependabot.yml and .github/pull_request_template.md left as they are (CI out of scope)"
+tokens:
+  PROJECT_NAME: POH HMIS Backend (CARE)
+  REPO_NAME: mu-backend-core
+  TICKET_KEY: POH
+  OWNER: POH HMIS backend team
+  CODE_ROOTS: "`hmis/`, `care/`, `config/`"
+  DOC_STATUS: unverified
+  SHARED_DOCS: docs/claude_usage
+  REPO_DOCS: docs/claude_usage
