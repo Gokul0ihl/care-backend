@@ -8,7 +8,13 @@ from hmis.mobile_registration import (
     registration_facilities,
     validated,
 )
-from hmis.views.mobile import PublicMobileView, app_user, ok, phone_from
+from hmis.views.mobile import (
+    PublicMobileView,
+    PublicOTPView,
+    app_user,
+    ok,
+    phone_from,
+)
 from hmis.views.mobile_appointments import CatalogueQuery, page_data
 
 
@@ -31,7 +37,7 @@ class RegistrationFacilitiesView(PublicMobileView):
         )
 
 
-class CompleteRegistrationView(PublicMobileView):
+class CompleteRegistrationView(PublicOTPView):
     def post(self, request):
         phone = phone_from(request)
         data = validated(RegistrationFields, request.data)

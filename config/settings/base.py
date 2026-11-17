@@ -44,6 +44,9 @@ SECRET_KEY = env(
 ALLOWED_HOSTS = env.json("DJANGO_ALLOWED_HOSTS", default=["*"])
 # https://docs.djangoproject.com/en/dev/ref/settings/#debug
 DEBUG = env.bool("DJANGO_DEBUG", False)
+# Swagger, ReDoc and the schema endpoint. On with DEBUG for local development;
+# deployment settings turn it off by default and production always.
+ENABLE_API_DOCS = env.bool("ENABLE_API_DOCS", default=DEBUG)
 # Local time zone. Choices are
 # http://en.wikipedia.org/wiki/List_of_tz_zones_by_name
 # though not all of them may be available with every OS.
@@ -535,6 +538,9 @@ OTP_MAX_FAILURES = env.int("OTP_MAX_FAILURES", default=5)
 
 # Duration (in minutes) the account remains locked after reaching maximum failures
 OTP_LOCKOUT_MINUTES = env.int("OTP_LOCKOUT_MINUTES", default=60)
+
+# OTP requests per client IP, across all numbers (DRF rate, e.g. "60/hour").
+OTP_CLIENT_THROTTLE_RATE = env("OTP_CLIENT_THROTTLE_RATE", default="60/hour")
 
 # Duration (in minutes) an OTP remains valid for verification after it is generated
 OTP_VALIDITY_MINUTES = env.int("OTP_VALIDITY_MINUTES", default=10)

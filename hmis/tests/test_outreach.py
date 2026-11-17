@@ -757,7 +757,9 @@ class OutreachTests(CareAPITestBase):
             },
             format="multipart",
         )
+        # A photo must be an image; a consent form may be an image or a PDF.
         self.assertIn(("photo",), self.locs(response))
+        self.assertNotIn(("consent_file",), self.locs(response))
         response = self.client.post(
             url,
             {

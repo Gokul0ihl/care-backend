@@ -9,6 +9,7 @@ from care.emr.models import Patient
 from care.emr.resources.patient.spec import PatientRetrieveSpec
 from care.utils.shortcuts import get_object_or_404
 from hmis.billing import sync_billing_tags
+from hmis.constants import NO_PHONE
 from hmis.contact import is_desk_phone
 from hmis.restricted import can_see_identity, is_restricted
 from hmis.serializers import (
@@ -44,7 +45,7 @@ class PatientContactView(EmergencyAPIView):
                 id=patient.id,
                 registered_at__isnull=False,
             )
-            if record.mobile_owner != "No phone":
+            if record.mobile_owner != NO_PHONE:
                 raise ValidationError("This patient already has a contact number")
             registration = RegistrationSpec.model_construct(
                 **{

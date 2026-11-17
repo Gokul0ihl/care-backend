@@ -109,6 +109,10 @@ DISABLE_RATELIMIT = True
 
 # Never text from tests, whatever .env says.
 USE_SMS = False
+# The schema endpoint is tested; it is never on in production.
+ENABLE_API_DOCS = True
+# Every test client shares one IP; the per-IP OTP limit has its own test.
+OTP_CLIENT_THROTTLE_RATE = None
 SMS_BACKEND = "care.utils.sms.backend.console.ConsoleBackend"
 
 # https://github.com/anexia-it/django-rest-passwordreset#configuration--settings

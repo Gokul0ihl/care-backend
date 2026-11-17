@@ -19,8 +19,8 @@ from config.ratelimit import ratelimit
 
 User = get_user_model()
 
-ACCESS_TOKEN_INVALIDATION_PREFIX = "ACCESS_TOKEN_INVALIDATE:"
-REFRESH_TOKEN_INVALIDATION_PREFIX = "REFRESH_TOKEN_INVALIDATE:"
+ACCESS_TOKEN_INVALIDATION_PREFIX = "ACCESS_TOKEN_INVALIDATE:"  # noqa: S105  # a cache key prefix, not a secret
+REFRESH_TOKEN_INVALIDATION_PREFIX = "REFRESH_TOKEN_INVALIDATE:"  # noqa: S105  # a cache key prefix, not a secret
 
 
 class CaptchaRequiredException(AuthenticationFailed):

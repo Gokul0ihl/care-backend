@@ -363,3 +363,16 @@ care_db.dump
 .nix-data
 
 import/
+
+# G19 kit (secrets.md §2): env files, personal MCP config and local overrides
+# never reach git. .env.example files hold empty keys and stay tracked.
+.env
+.env.*
+!.env.example
+!**/.env.example
+.mcp.json
+*.local.json
+.cursor/mcp.json
+CLAUDE.local.md
+test-report.xml
+app-test-result.json

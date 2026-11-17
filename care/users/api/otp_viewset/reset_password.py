@@ -13,6 +13,7 @@ from rest_framework.response import Response
 
 from care.emr.api.otp_viewsets.login import (
     BaseOTPType,
+    OTPClientThrottle,
     OTPRequestBaseSpec,
     failure_count,
     send_otp,
@@ -51,6 +52,7 @@ class OTPResetConfirmSpec(OTPRequestBaseSpec):
 class OTPResetPasswordView(EMRBaseViewSet):
     authentication_classes = []
     permission_classes = []
+    throttle_classes = [OTPClientThrottle]
 
     @action(detail=False, methods=["POST"])
     @extend_schema(request=OTPResetSendSpec)

@@ -14,6 +14,7 @@ from model_bakery import baker
 from rest_framework.test import APIClient, APITransactionTestCase
 
 from care.emr.models import Patient
+from care.emr.tests.otp_helpers import TextedOTPMixin
 from care.facility.models import Facility
 from care.users.models import User
 from hmis.constants import PatientNumberSeries
@@ -28,9 +29,12 @@ MOBILE = PHONE.removeprefix("+91")
 PASSWORD = "FakeTesting#123"
 
 
-@override_settings(USE_SMS=False, IS_PRODUCTION=False)
-class MobileRegistrationTests(APITransactionTestCase):
+@override_settings(USE_SMS=True, IS_PRODUCTION=False)
+class MobileRegistrationTests(TextedOTPMixin, APITransactionTestCase):
+    PHONE = PHONE
+
     def setUp(self):
+        super().setUp()
         self.staff = baker.make(User)
         self.facility = baker.make(
             Facility,
@@ -103,7 +107,7 @@ class MobileRegistrationTests(APITransactionTestCase):
         )
         response = self.client.post(
             f"{BASE}/auth/login/verify_otp",
-            {"mobile": MOBILE, "otp": "456123"},
+            {"mobile": MOBILE, "otp": self.latest_otp()},
             format="json",
         )
         self.assertEqual(response.status_code, 200, response.data)
@@ -214,7 +218,7 @@ class MobileRegistrationTests(APITransactionTestCase):
         self.assertEqual(response.status_code, 200)
         response = self.client.post(
             f"{BASE}/auth/login/verify_otp",
-            {"mobile": MOBILE, "otp": "456123"},
+            {"mobile": MOBILE, "otp": self.latest_otp()},
             format="json",
         )
         self.assertFalse(response.data["data"]["is_new_user"])
@@ -269,14 +273,16 @@ class MobileRegistrationTests(APITransactionTestCase):
         )
 
     def test_registration_rolls_back_patient_proof_and_session_on_failure(self):
-        with (
-            patch(
-                "hmis.mobile_registration.start_session",
-                side_effect=RuntimeError("test rollback"),
-            ),
-            self.assertRaisesMessage(RuntimeError, "test rollback"),
+        with patch(
+            "hmis.mobile_registration.start_session",
+            side_effect=RuntimeError("test rollback"),
         ):
-            self.complete()
+            response = self.complete()
+        # An unhandled error is answered with the generic envelope, never the
+        # exception's text, and everything the request wrote is rolled back.
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.data["error_code"], "INTERNAL_ERROR")
+        self.assertNotIn("test rollback", str(response.data))
         self.assertFalse(Patient.objects.filter(phone_number=PHONE).exists())
         self.assertFalse(PatientAccount.objects.exists())
         self.assertFalse(PatientSession.objects.exists())

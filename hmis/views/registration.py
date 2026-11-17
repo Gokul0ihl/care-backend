@@ -13,6 +13,7 @@ from care.utils.shortcuts import get_object_or_404
 from care.utils.time_util import care_now
 from hmis.billing import sync_billing_tags
 from hmis.constants import (
+    NO_PHONE,
     PatientNumberSeries,
 )
 from hmis.contact import is_desk_phone
@@ -105,6 +106,18 @@ def desk_patient(patient_id):
     )
 
 
+def apply_desk_phone(user, facility, mobile_owner, patient_body):
+    """A patient with no phone is filed under the facility's desk number,
+    which takes registration access at that facility on create and edit
+    alike; the desk number typed in as the patient's own is refused."""
+    if mobile_owner == NO_PHONE:
+        if not can("can_register_patient_at_facility_obj", user, facility):
+            raise PermissionDenied("You do not have access to this facility")
+        patient_body["phone_number"] = emergency_desk_phone(facility)
+    elif is_desk_phone(patient_body.get("phone_number")):
+        raise ValidationError("Select No phone instead of entering the desk number")
+
+
 class RegistrationView(EmergencyAPIView):
     """Front-desk registration: creates the Care patient, writes its desk
     registration columns, an IVF partner and the desk documents in one
@@ -115,12 +128,9 @@ class RegistrationView(EmergencyAPIView):
         facility = get_facility(spec.facility) if spec.facility else None
         details = registration_columns(spec.registration)
         patient_body = dict(spec.patient)
-        if spec.registration.mobile_owner == "No phone":
-            if not can("can_register_patient_at_facility_obj", request.user, facility):
-                raise PermissionDenied("You do not have access to this facility")
-            patient_body["phone_number"] = emergency_desk_phone(facility)
-        elif is_desk_phone(patient_body.get("phone_number")):
-            raise ValidationError("Select No phone instead of entering the desk number")
+        apply_desk_phone(
+            request.user, facility, spec.registration.mobile_owner, patient_body
+        )
         couple = spec.couple
         partner = couple.partner if couple else None
         if set(spec.documents) & set(partner.documents if partner else []):
@@ -254,10 +264,9 @@ class PatientRegistrationView(EmergencyAPIView):
         facility = get_facility(spec.facility) if spec.facility else None
         details = registration_columns(spec.registration)
         patient_body = dict(spec.patient)
-        if spec.registration.mobile_owner == "No phone":
-            patient_body["phone_number"] = emergency_desk_phone(facility)
-        elif is_desk_phone(patient_body.get("phone_number")):
-            raise ValidationError("Select No phone instead of entering the desk number")
+        apply_desk_phone(
+            request.user, facility, spec.registration.mobile_owner, patient_body
+        )
 
         with transaction.atomic():
             documents = staged_documents(request.user, spec.documents)

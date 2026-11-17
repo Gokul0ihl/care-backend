@@ -30,6 +30,7 @@ from care.security.permissions.patient_identifier_config import (
 from care.security.permissions.payment_reconciliation import (
     PaymentReconciliationPermissions,
 )
+from care.security.permissions.poh_admin import POHAdminPermissions
 from care.security.permissions.product import ProductPermissions
 from care.security.permissions.product_knowledge import ProductKnowledgePermissions
 from care.security.permissions.questionnaire import QuestionnairePermissions
@@ -101,6 +102,7 @@ class PermissionController:
         ResourceCategoryPermissions,
         QuestionnaireResponseTemplatePermissions,
         OutreachPermissions,
+        POHAdminPermissions,
     ]
 
     cache = {}

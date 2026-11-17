@@ -99,7 +99,7 @@ if settings.DEBUG:
     if "silk" in settings.INSTALLED_APPS:
         urlpatterns += [path("silk/", include("silk.urls", namespace="silk"))]
 
-if settings.DEBUG or not settings.IS_PRODUCTION:
+if settings.ENABLE_API_DOCS:
     urlpatterns += [
         path(
             "api/schema/",

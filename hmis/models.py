@@ -789,3 +789,42 @@ class CampParticipantTest(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class AuditEvent(models.Model):
+    """Who changed what, and when, for every successful create, update or
+    delete through the POH APIs (hmis/audit.py). Append-only: a row is
+    written once and never edited or deleted, by code or by the admin."""
+
+    created_date = models.DateTimeField(auto_now_add=True, db_index=True)
+    # Staff are Users; a mobile-app patient has no User, so actor is empty and
+    # actor_label names the patient account.
+    actor = models.ForeignKey(
+        "users.User",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    actor_label = models.CharField(max_length=150)
+    # Plain strings, so a new kind of event needs no migration.
+    action = models.CharField(max_length=150)
+    entity_type = models.CharField(max_length=100)
+    entity_id = models.CharField(max_length=100, blank=True, default="")
+    status_code = models.PositiveSmallIntegerField()
+
+    class Meta:
+        indexes = [models.Index(fields=["entity_type", "entity_id"])]
+
+    def __str__(self):
+        return f"{self.created_date} {self.actor_label} {self.action}"
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            msg = "Audit events are append-only"
+            raise ValueError(msg)
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        msg = "Audit events are append-only"
+        raise ValueError(msg)

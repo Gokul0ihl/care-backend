@@ -7,6 +7,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from care.emr.models import Patient
+from care.emr.tests.otp_helpers import TextedOTPMixin
 from care.facility.models.patient import MobileOTP
 from hmis.mobile_auth import PatientAccessToken
 from hmis.models import PatientAccount, PatientSession
@@ -14,12 +15,14 @@ from hmis.models import PatientAccount, PatientSession
 BASE = "/api/hmis/mobile/api/v1"
 MOBILE = "9800000001"
 PHONE = f"+91{MOBILE}"
-DEV_OTP = "456123"
 
 
-@override_settings(USE_SMS=False, IS_PRODUCTION=False)
-class MobileLoginTests(APITestCase):
+@override_settings(USE_SMS=True, IS_PRODUCTION=False)
+class MobileLoginTests(TextedOTPMixin, APITestCase):
+    PHONE = PHONE
+
     def setUp(self):
+        super().setUp()
         # Clearly fake people sharing one number, plus one on another number.
         self.mother = baker.make(
             Patient,
@@ -53,7 +56,7 @@ class MobileLoginTests(APITestCase):
     def sign_in(self):
         self.post("auth/login/send_otp", {"mobile": MOBILE})
         response = self.post(
-            "auth/login/verify_otp", {"mobile": MOBILE, "otp": DEV_OTP}
+            "auth/login/verify_otp", {"mobile": MOBILE, "otp": self.latest_otp()}
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
         return response.data["data"]["accounts"]
@@ -62,8 +65,9 @@ class MobileLoginTests(APITestCase):
         response = self.post("auth/login/send_otp", {"mobile": MOBILE})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["status"], "success")
-        self.assertEqual(response.data["data"], {"mobile": MOBILE, "otp": DEV_OTP})
-        self.assertTrue(MobileOTP.objects.filter(phone_number=PHONE).exists())
+        # The code only goes by SMS: never in the response.
+        self.assertEqual(response.data["data"], {"mobile": MOBILE})
+        self.assertIn(self.latest_otp(), self.sent_sms.call_args.kwargs["content"])
 
     def test_send_otp_rejects_bad_number(self):
         response = self.post("auth/login/send_otp", {"mobile": "12345"})
@@ -104,7 +108,8 @@ class MobileLoginTests(APITestCase):
         mobile = "9800000003"
         self.post("auth/login/send_otp", {"mobile": mobile})
         response = self.post(
-            "auth/login/verify_otp", {"mobile": mobile, "otp": DEV_OTP}
+            "auth/login/verify_otp",
+            {"mobile": mobile, "otp": self.latest_otp(f"+91{mobile}")},
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(response.data["data"]["is_new_user"])

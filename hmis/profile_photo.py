@@ -12,6 +12,7 @@ from datetime import timedelta
 
 import boto3
 from botocore.exceptions import ClientError
+from django.conf import settings
 from django.utils import timezone
 from rest_framework.exceptions import Throttled, ValidationError
 
@@ -21,12 +22,13 @@ from care.emr.resources.file_upload.spec import (
     FileTypeChoices,
 )
 from care.utils.csp.config import BucketType, get_client_config
+from hmis.uploads import IMAGE_TYPES, SNIFF_BYTES, max_upload_bytes, sniff_type
 
 # Logs carry ids only: never names, phone numbers or presigned URLs (they grant access).
 logger = logging.getLogger(__name__)
 
-PHOTO_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
-MAX_PHOTO_BYTES = 5 * 1024 * 1024
+# The same images-only rule and size limit as every other POH upload.
+PHOTO_TYPES = IMAGE_TYPES
 UPLOAD_URL_LIFETIME = 10 * 60
 READ_URL_LIFETIME = 60 * 60
 # Unsaved uploads are removed after this; it also bounds open uploads per patient.
@@ -88,7 +90,7 @@ def start_upload(patient, account, mime_type):
         "method": "PUT",
         "headers": {"Content-Type": mime_type},
         "expires_in": UPLOAD_URL_LIFETIME,
-        "max_bytes": MAX_PHOTO_BYTES,
+        "max_bytes": max_upload_bytes(),
     }
 
 
@@ -110,6 +112,15 @@ def stored_object(upload):
         if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey"):
             return None
         raise
+
+
+def stored_head(upload):
+    """The first bytes of the uploaded object, enough to tell its real type."""
+    s3, bucket = s3_client()
+    response = s3.get_object(
+        Bucket=bucket, Key=object_key(upload), Range=f"bytes=0-{SNIFF_BYTES - 1}"
+    )
+    return response["Body"].read()
 
 
 def delete_object(upload):
@@ -158,16 +169,20 @@ def finished_upload(patient, file_id):
         )
     size = stored["ContentLength"]
     content_type = stored.get("ContentType")
-    if not 0 < size <= MAX_PHOTO_BYTES:
+    if not 0 < size <= max_upload_bytes():
         delete_object(upload)
         raise rejected(
             patient,
             file_id,
             "size",
-            "Photo must be non-empty and 5 MB or smaller.",
+            f"Photo must be non-empty and {settings.HMIS_MAX_UPLOAD_MB} MB or smaller.",
             bytes=size,
         )
-    if content_type != upload.meta["mime_type"]:
+    # The stored Content-Type is whatever the client sent; the bytes are not.
+    if (
+        content_type != upload.meta["mime_type"]
+        or sniff_type(stored_head(upload)) != content_type
+    ):
         delete_object(upload)
         raise rejected(
             patient,

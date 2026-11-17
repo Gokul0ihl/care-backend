@@ -38,13 +38,14 @@ from django.db.models import Max, UniqueConstraint
 from rest_framework.exceptions import ValidationError
 
 from hmis.billing import sync_billing_tags
-from hmis.billing_rules import is_supervisor
+from hmis.constants import NO_PHONE
 from hmis.models import (
     ArtCouple,
     PatientMerge,
     RegistrationAllergy,
 )
 from hmis.newborn import BIRTH_COLUMNS, is_newborn
+from hmis.permissions import has_permission
 from hmis.restricted import is_restricted
 from hmis.serializers import REGISTRATION_FIELDS
 from hmis.services import (
@@ -55,6 +56,7 @@ from hmis.services import (
 
 SOURCE = "source"
 TARGET = "target"
+MERGE_PERMISSION = "can_merge_patients"
 
 
 # Columns and field groups
@@ -154,8 +156,8 @@ def show_phone(values):
     phone, owner = values.values()
     if not phone:
         return ""
-    if owner == "No phone" or is_emergency_desk_phone(phone):
-        return "No phone"
+    if owner == NO_PHONE or is_emergency_desk_phone(phone):
+        return NO_PHONE
     return phone
 
 
@@ -185,8 +187,8 @@ def split_name(patient):
 
 def phone_owner(patient):
     if is_emergency_desk_phone(patient.phone_number):
-        patient.mobile_owner = "No phone"
-    elif patient.mobile_owner == "No phone":
+        patient.mobile_owner = NO_PHONE
+    elif patient.mobile_owner == NO_PHONE:
         patient.mobile_owner = "Self"
 
 
@@ -764,9 +766,8 @@ def merge_facility(source, target):
 
 
 def can_merge(user, source, target):
-    """Desk supervisor and above: write access to both records and the
-    supervisor role (Facility Admin or Admin) at the merge facility.
-    Superusers always."""
+    """Write access to both records and can_merge_patients at the merge
+    facility. Superusers always."""
     if not all(
         AuthorizationController.call("can_write_patient_obj", user, patient)
         for patient in (source, target)
@@ -775,7 +776,7 @@ def can_merge(user, source, target):
     if user.is_superuser:
         return True
     facility = merge_facility(source, target)
-    return facility is not None and is_supervisor(user, facility)
+    return facility is not None and has_permission(user, facility, MERGE_PERMISSION)
 
 
 # Preview

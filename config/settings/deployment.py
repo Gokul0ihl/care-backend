@@ -4,6 +4,7 @@ import logging
 
 import sentry_sdk
 from authlib.jose import JsonWebKey
+from django.core.exceptions import ImproperlyConfigured
 from sentry_sdk.integrations.celery import CeleryIntegration
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration, ignore_logger
@@ -19,9 +20,38 @@ from .base import APP_VERSION, DATABASES, TEMPLATES, env
 DATABASES["default"] = env.db("DATABASE_URL")
 DATABASES["default"]["ATOMIC_REQUESTS"] = True
 DATABASES["default"]["CONN_MAX_AGE"] = env.int("CONN_MAX_AGE", default=60)
+# TLS to the database. "prefer" here because the dev box's Postgres container
+# has no certificate; production.py defaults to "require".
+DATABASES["default"].setdefault("OPTIONS", {})["sslmode"] = env(
+    "DATABASE_SSLMODE", default="prefer"
+)
 
 # SECURITY
 # ------------------------------------------------------------------------------
+# A deployed app never runs on the development key or a placeholder: it
+# signs sessions and every JWT, so a known key lets anyone forge a login.
+KNOWN_SECRET_KEYS = {
+    "",
+    "CHANGE-ME",
+    "123",
+    "eXZQzOzx8gV38rDG0Z0fFZWweUGl3LwMZ9aTKqJiXQTI0nKMh0Z7sbHfqT8KFEnd",
+}
+MIN_SECRET_KEY_LENGTH = 32
+SECRET_KEY = env("DJANGO_SECRET_KEY", default="")
+if SECRET_KEY in KNOWN_SECRET_KEYS or len(SECRET_KEY) < MIN_SECRET_KEY_LENGTH:
+    msg = (
+        f"DJANGO_SECRET_KEY must be set to a random value of at least "
+        f"{MIN_SECRET_KEY_LENGTH} characters"
+    )
+    raise ImproperlyConfigured(msg)
+# Named hosts only: "*" accepts any Host header (cache poisoning, password
+# reset links pointing at an attacker's host).
+ALLOWED_HOSTS = env.json("DJANGO_ALLOWED_HOSTS", default=[])
+if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
+    msg = 'DJANGO_ALLOWED_HOSTS must list the served hosts, and not "*"'
+    raise ImproperlyConfigured(msg)
+ENABLE_API_DOCS = env.bool("ENABLE_API_DOCS", default=False)
+AUDIT_LOG_ENABLED = env.bool("AUDIT_LOG_ENABLED", default=True)
 # https://docs.djangoproject.com/en/dev/ref/settings/#secure-proxy-ssl-header
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 # https://docs.djangoproject.com/en/dev/ref/settings/#secure-ssl-redirect
@@ -32,8 +62,8 @@ SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 # https://docs.djangoproject.com/en/dev/topics/security/#ssl-https
 # https://docs.djangoproject.com/en/dev/ref/settings/#secure-hsts-seconds
-# TODO: set this to 60 seconds first and then to 518400 once you prove the former works
-SECURE_HSTS_SECONDS = 60
+# Short on the dev box; production.py defaults to a year.
+SECURE_HSTS_SECONDS = env.int("DJANGO_SECURE_HSTS_SECONDS", default=60)
 # https://docs.djangoproject.com/en/dev/ref/settings/#secure-hsts-include-subdomains
 SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool(
     "DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", default=True

@@ -11,7 +11,7 @@ class AccessAuditAction(models.TextChoices):
     superuser_granted = "superuser_granted"
     superuser_revoked = "superuser_revoked"
     mfa_reset = "mfa_reset"
-    password_set = "password_set"
+    password_set = "password_set"  # noqa: S105  # an audit event name, not a password
     sessions_revoked = "sessions_revoked"
     role_created = "role_created"
     role_updated = "role_updated"

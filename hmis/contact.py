@@ -6,13 +6,14 @@ from care.emr.models import Patient
 from care.emr.models.organization import FacilityOrganizationUser
 from django.db.models import Q
 
+from hmis.constants import NO_PHONE
 from hmis.services import is_emergency_desk_phone
 
 
 def is_desk_phone(phone):
     return (
         is_emergency_desk_phone(phone)
-        or Patient.objects.filter(mobile_owner="No phone", phone_number=phone).exists()
+        or Patient.objects.filter(mobile_owner=NO_PHONE, phone_number=phone).exists()
     )
 
 
@@ -21,7 +22,7 @@ def patient_phone_allowed(phone):
 
 
 def hide_no_phone(mapping, patient, user):
-    if patient.mobile_owner == "No phone":
+    if patient.mobile_owner == NO_PHONE:
         mapping["phone_number"] = ""
 
 

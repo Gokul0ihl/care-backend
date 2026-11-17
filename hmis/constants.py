@@ -75,7 +75,9 @@ PHONE_OWNERS = [
     "Friend",
     "Other",
 ]
-MOBILE_OWNERS = [*PHONE_OWNERS, "Parent", "Relative", "No phone"]
+# The patient has no phone of their own: they are filed under the desk number.
+NO_PHONE = "No phone"
+MOBILE_OWNERS = [*PHONE_OWNERS, "Parent", "Relative", NO_PHONE]
 # The alternative mobile's owner: the forms offer Self, Spouse, Son/Daughter,
 # Parent and Relative; the older values stay valid for records saved before.
 ALTERNATE_PHONE_OWNERS = [*PHONE_OWNERS, "Son/Daughter", "Parent", "Relative"]
@@ -285,7 +287,6 @@ DOCUMENT_FILE_CATEGORY = {
     DocumentCategories.visa: "identity_proof",
     DocumentCategories.merge_consent: "consent_attachment",
 }
-DOCUMENT_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"]
 
 
 # IVF / ART couples (v12.1 D45, R51, R52; ART Act 2021 s.21(g)).

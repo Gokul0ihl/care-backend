@@ -16,6 +16,7 @@ from hmis.constants import (
 from hmis.models import (
     ApiKey,
 )
+from hmis.permissions import has_permission
 from hmis.specs import (
     ApiKeyCreateSpec,
 )
@@ -46,7 +47,9 @@ def username_error(message):
 
 def check_key_admin(request):
     # A key can't manage keys, even a superuser's, so a leaked key can't mint more.
-    if isinstance(request.auth, ApiKey) or not request.user.is_superuser:
+    if isinstance(request.auth, ApiKey) or not has_permission(
+        request.user, None, "can_manage_api_keys"
+    ):
         raise PermissionDenied("Only administrators can manage API keys")
 
 

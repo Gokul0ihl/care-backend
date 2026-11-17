@@ -1,6 +1,5 @@
 """Desk documents."""
 
-from django.conf import settings
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
@@ -9,9 +8,6 @@ from care.emr.api.viewsets.file_upload import file_authorizer
 from care.emr.models import Patient
 from care.security.authorization import AuthorizationController
 from care.utils.shortcuts import get_object_or_404
-from hmis.constants import (
-    DOCUMENT_MIME_TYPES,
-)
 from hmis.models import (
     PatientDocument,
 )
@@ -25,6 +21,7 @@ from hmis.services import (
 from hmis.specs import (
     DocumentUploadSpec,
 )
+from hmis.uploads import validate_document_upload
 from hmis.views.base import (
     EmergencyAPIView,
 )
@@ -64,11 +61,7 @@ class DocumentView(EmergencyAPIView):
                 if request.data.get(key) not in (None, "")
             }
         )
-        if upload.size > settings.MAX_FILE_UPLOAD_SIZE * 1024 * 1024:
-            err = f"Files can be up to {settings.MAX_FILE_UPLOAD_SIZE} MB"
-            raise ValidationError(err)
-        if upload.content_type not in DOCUMENT_MIME_TYPES:
-            raise ValidationError("Upload a JPEG, PNG, WebP or PDF")
+        mime_type = validate_document_upload(upload)
         patient = None
         if spec.patient:
             patient = get_object_or_404(Patient, external_id=spec.patient)
@@ -85,6 +78,7 @@ class DocumentView(EmergencyAPIView):
             spec.source,
             spec.document_date,
             spec.name,
+            mime_type=mime_type,
         )
         return Response(serialize_document(document))
 

@@ -15,10 +15,17 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from care.emr.api.otp_viewsets.login import LoginOTP, check_otp, send_otp
+from care.emr.api.otp_viewsets.login import (
+    LoginOTP,
+    OTPClientThrottle,
+    check_otp,
+    send_otp,
+)
 from care.emr.models import Patient
 from care.emr.resources.patient.hooks import patient_phone_allowed
 from care.utils.models.validators import mobile_validator
+from config.errors import error_code, first_message, internal_error_response
+from hmis.audit import AuditedViewMixin
 from hmis.mobile_auth import (
     PatientAccessAuthentication,
     end_session,
@@ -53,33 +60,27 @@ def ok(data, message="Success", code=status.HTTP_200_OK):
     return Response({"status": "success", "message": message, "data": data}, code)
 
 
-def error_message(detail):
-    if isinstance(detail, dict):
-        detail = next(iter(detail.values()), "")
-    if isinstance(detail, list):
-        detail = detail[0] if detail else ""
-    if isinstance(detail, (dict, list)):
-        return error_message(detail)
-    return str(detail)
-
-
 def mobile_exception_handler(exc, context):
-    """Errors in the app's envelope. Unlike DRF's handler this doesn't roll
+    """Errors in the app's envelope plus the API-wide error_code and
+    status_code (config/errors.py). Unlike DRF's handler this doesn't roll
     the request back, so a wrong OTP's failure count and a revoked session
-    are kept, as they are in Care's own OTP views."""
+    are kept, as they are in Care's own OTP views. An unhandled exception is
+    rolled back."""
     if isinstance(exc, Http404):
         exc = exceptions.NotFound()
     if not isinstance(exc, exceptions.APIException):
-        return None
-    body = {"status": "error", "message": error_message(exc.detail)}
+        return None if settings.DEBUG else internal_error_response(exc, context)
+    body = {"status": "error", "message": first_message(exc.detail)}
     code = exc.status_code
     if isinstance(exc, exceptions.ValidationError):
         code = status.HTTP_422_UNPROCESSABLE_ENTITY
         if isinstance(exc.detail, dict):
             body["errors"] = [
-                {"field": field, "message": error_message(messages)}
+                {"field": field, "message": first_message(messages)}
                 for field, messages in exc.detail.items()
             ]
+    body["error_code"] = error_code(exc)
+    body["status_code"] = code
     headers = {}
     if getattr(exc, "auth_header", None):
         headers["WWW-Authenticate"] = exc.auth_header
@@ -88,7 +89,7 @@ def mobile_exception_handler(exc, context):
     return Response(body, status=code, headers=headers)
 
 
-class MobileView(APIView):
+class MobileView(AuditedViewMixin, APIView):
     authentication_classes = [PatientAccessAuthentication]
     permission_classes = [IsAuthenticated]
 
@@ -103,6 +104,13 @@ class MobileView(APIView):
 class PublicMobileView(MobileView):
     authentication_classes = []
     permission_classes = []
+
+
+class PublicOTPView(PublicMobileView):
+    """Sends, checks or spends an OTP: rate-limited per client IP like
+    Care's OTP views, on top of the per-number limits."""
+
+    throttle_classes = [OTPClientThrottle]
 
 
 def phone_from(request):
@@ -163,18 +171,17 @@ def app_user(patient, account_id, numbers=None):
     }
 
 
-class SendOtpView(PublicMobileView):
+class SendOtpView(PublicOTPView):
     def post(self, request):
         phone = phone_from(request)
         send_otp(phone, otp_type=LoginOTP)
-        data = {"mobile": phone.removeprefix("+91")}
-        # The fixed code is only used when no SMS is sent; never show a real one.
-        if not (settings.IS_PRODUCTION or settings.USE_SMS):
-            data["otp"] = "456123"
-        return ok(data, "OTP sent to your mobile number")
+        # The code only ever goes by SMS, never in a response.
+        return ok(
+            {"mobile": phone.removeprefix("+91")}, "OTP sent to your mobile number"
+        )
 
 
-class VerifyOtpView(PublicMobileView):
+class VerifyOtpView(PublicOTPView):
     def post(self, request):
         phone = phone_from(request)
         otp = str(request.data.get("otp") or "")

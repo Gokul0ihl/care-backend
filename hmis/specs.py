@@ -39,6 +39,7 @@ from hmis.constants import (
     NEWBORN_MAX_BABIES,
     NEWBORN_REGISTRATION_DAYS,
     NEWBORN_WEIGHT_GRAMS,
+    NO_PHONE,
     PAYER_TYPES,
     PHONE_OWNERS,
     PREGNANCY_STATUSES,
@@ -772,8 +773,7 @@ class DeskRegisterSpec(BaseModel):
             and registration.guardian_relationship
             and registration.next_of_kin_name
             and (
-                registration.next_of_kin_phone
-                or registration.mobile_owner == "No phone"
+                registration.next_of_kin_phone or registration.mobile_owner == NO_PHONE
             )
         ):
             raise ValueError("Patients under 18 need a guardian and a next of kin")
@@ -855,7 +855,7 @@ class DeskRegisterSpec(BaseModel):
 
     def validate_contact(self):
         registration = self.registration
-        if registration.mobile_owner == "No phone":
+        if registration.mobile_owner == NO_PHONE:
             if not self.facility:
                 raise ValueError("No phone registration needs a facility")
             if (
@@ -883,7 +883,7 @@ class DeskRegisterSpec(BaseModel):
         # but always an Indian alternate the hospital can call or text.
         if (
             not domestic
-            and registration.mobile_owner != "No phone"
+            and registration.mobile_owner != NO_PHONE
             and not str(registration.alternate_phone_number or "").startswith("+91")
         ):
             raise ValueError(
@@ -1030,7 +1030,7 @@ class DeskContactSpec(BaseModel):
 
     @model_validator(mode="after")
     def validate_owner(self):
-        one_of([owner for owner in MOBILE_OWNERS if owner != "No phone"], blank=False)(
+        one_of([owner for owner in MOBILE_OWNERS if owner != NO_PHONE], blank=False)(
             self.mobile_owner
         )
         return self

@@ -207,9 +207,11 @@ def store_document(  # noqa: PLR0913
     source="",
     document_date=None,
     name="",
+    mime_type="",
 ):
     """Saves the file as a Care FileUpload of the patient (or staged, with no
-    patient yet) and records what it is."""
+    patient yet) and records what it is. mime_type is the type read from the
+    file (hmis/uploads.py); the client's Content-Type is only a fallback."""
     with transaction.atomic():
         file = FileUpload(
             name=name
@@ -218,7 +220,7 @@ def store_document(  # noqa: PLR0913
             associating_id=str(patient.external_id) if patient else "",
             file_type="patient",
             file_category=DOCUMENT_FILE_CATEGORY.get(category, "unspecified"),
-            meta={"mime_type": upload.content_type},
+            meta={"mime_type": mime_type or upload.content_type},
             created_by=user,
             updated_by=user,
         )
