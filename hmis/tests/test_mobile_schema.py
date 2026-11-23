@@ -28,14 +28,14 @@ class MobileSchemaTests(SimpleTestCase):
                     continue
                 # Substitute the contract UUID parameters with a valid fake UUID.
                 concrete = full_path
-                for name in ("facility_id", "doctor_id", "booking_id"):
+                for name in ("facility_id", "doctor_id", "booking_id", "address_id"):
                     concrete = concrete.replace(
                         "{" + name + "}", "11111111-1111-4111-8111-111111111111"
                     )
                 view = resolve(concrete).func.view_class
                 self.assertTrue(hasattr(view, method), full_path)
                 count += 1
-        self.assertEqual(count, 18)
+        self.assertEqual(count, 25)
 
     def test_patient_auth_and_public_login(self):
         paths = self.schema["paths"]

@@ -1016,7 +1016,7 @@
           "Mobile profile"
         ],
         "summary": "Update the signed-in patient profile",
-        "description": "Patient comes exclusively from the access token. Changes shared Care patient data, including staff views. Rechecks the live session and phone. Set or remove the profile photo with profile_photo_id (see POST /users/me/profile-photo); text fields and the photo can be saved together. No family IDs, mobile/password changes or account deletion. Returns the updated user, with a fresh presigned profile_photo URL, in the common envelope.",
+        "description": "Patient comes exclusively from the access token. Changes shared Care patient data, including staff views. Rechecks the live session and phone. Set or remove the profile photo with profile_photo_id (see POST /users/me/profile-photo); text fields and the photo can be saved together. No family IDs, mobile/password changes or account deletion. Returns the updated user, with a fresh presigned profile_photo URL, in the common envelope. Accepts the app's profile form as it is: gender may be the display label GET returns (Male/Female; Other or blank leaves a non-binary, transgender or other value unchanged, and is refused for a male/female record), and first_name/last_name equal to what GET returned are treated as unchanged. first_name carries any middle name, so a changed first_name replaces both first and middle name.",
         "security": [
           {
             "MobilePatientAccess": []
@@ -1367,6 +1367,473 @@
           },
           "429": {
             "description": "Too many unsaved uploads in the last 24 hours.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/addresses": {
+      "get": {
+        "operationId": "mobileListAddresses",
+        "tags": [
+          "Mobile addresses"
+        ],
+        "summary": "List saved addresses",
+        "description": "The signed-in profile's address book, default first, then oldest first. Separate from the registration address on the profile (address_line1/city/state/postal_code on users/me), which these never change. Other profiles on the same phone have their own.",
+        "security": [
+          {
+            "MobilePatientAccess": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved addresses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAddressListResponse"
+                },
+                "example": {
+                  "status": "success",
+                  "message": "Success",
+                  "data": [
+                    {
+                      "id": "66666666-6666-4666-8666-666666666666",
+                      "user_id": "42",
+                      "label": "Home",
+                      "service_types": [
+                        "Medicine",
+                        "Home Care",
+                        "Sample"
+                      ],
+                      "address_line1": "1 Test Street",
+                      "address_line2": null,
+                      "city": "Test City",
+                      "state": "Test State",
+                      "pincode": "110001",
+                      "is_default": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Patient access token required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "mobileAddAddress",
+        "tags": [
+          "Mobile addresses"
+        ],
+        "summary": "Add an address",
+        "description": "At most 20 per profile.",
+        "security": [
+          {
+            "MobilePatientAccess": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MobileAddressInput"
+              },
+              "example": {
+                "label": "Home",
+                "service_types": [
+                  "Medicine",
+                  "Home Care",
+                  "Sample"
+                ],
+                "address_line1": "1 Test Street",
+                "city": "Test City",
+                "state": "Test State",
+                "pincode": "110001",
+                "is_default": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAddressResponse"
+                },
+                "example": {
+                  "status": "success",
+                  "message": "Address added",
+                  "data": {
+                    "id": "66666666-6666-4666-8666-666666666666",
+                    "user_id": "42",
+                    "label": "Home",
+                    "service_types": [
+                      "Medicine",
+                      "Home Care",
+                      "Sample"
+                    ],
+                    "address_line1": "1 Test Street",
+                    "address_line2": null,
+                    "city": "Test City",
+                    "state": "Test State",
+                    "pincode": "110001",
+                    "is_default": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Patient access token required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid or unknown field, or 20 addresses already saved (field address).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/addresses/{address_id}": {
+      "put": {
+        "operationId": "mobileUpdateAddress",
+        "tags": [
+          "Mobile addresses"
+        ],
+        "summary": "Replace an address",
+        "description": "Send every field, as for add.",
+        "security": [
+          {
+            "MobilePatientAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "address_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": ""
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MobileAddressInput"
+              },
+              "example": {
+                "label": "Home",
+                "service_types": [
+                  "Medicine",
+                  "Home Care",
+                  "Sample"
+                ],
+                "address_line1": "1 Test Street",
+                "city": "Test City",
+                "state": "Test State",
+                "pincode": "110001",
+                "is_default": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAddressResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Patient access token required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such address on this profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid or unknown field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "mobileDeleteAddress",
+        "tags": [
+          "Mobile addresses"
+        ],
+        "summary": "Remove an address",
+        "description": "Returns the removed address. Removing the default leaves no default.",
+        "security": [
+          {
+            "MobilePatientAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "address_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": ""
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAddressResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Patient access token required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such address on this profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/addresses/{address_id}/default": {
+      "patch": {
+        "operationId": "mobileSetDefaultAddress",
+        "tags": [
+          "Mobile addresses"
+        ],
+        "summary": "Make an address the default",
+        "description": "No body. Clears the previous default.",
+        "security": [
+          {
+            "MobilePatientAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "address_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": ""
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Now the default.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAddressResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Patient access token required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such address on this profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/photo": {
+      "post": {
+        "operationId": "mobileUploadPhoto",
+        "tags": [
+          "Mobile profile"
+        ],
+        "summary": "Upload a profile photo through the backend",
+        "description": "The app's one-step photo upload: multipart field file. Replaces (and archives) any current photo. Same checks and storage as the presigned flow (POST /users/me/profile-photo), which remains available. Returns the updated user with a fresh presigned profile_photo URL.",
+        "security": [
+          {
+            "MobilePatientAccess": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/MobilePhotoFile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Photo saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileUserResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Patient access token required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Larger than the upload limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not a JPEG, PNG or WebP image.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No file, or an empty file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "mobileDeletePhoto",
+        "tags": [
+          "Mobile profile"
+        ],
+        "summary": "Remove the profile photo",
+        "description": "Archives the current photo. Returns the updated user with profile_photo null.",
+        "security": [
+          {
+            "MobilePatientAccess": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Photo removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileUserResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Patient access token required.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2827,6 +3294,195 @@
             "default": ""
           }
         }
+      },
+      "MobileAddressInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "service_types",
+          "address_line1",
+          "city",
+          "state",
+          "pincode"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "enum": [
+              "Home",
+              "Office",
+              "Other"
+            ]
+          },
+          "service_types": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "type": "string",
+              "enum": [
+                "Medicine",
+                "Home Care",
+                "Sample"
+              ]
+            },
+            "description": "Which services may use this address. Repeats are dropped."
+          },
+          "address_line1": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          },
+          "address_line2": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true,
+            "description": "Optional; empty or null stores nothing."
+          },
+          "city": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "state": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "pincode": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{5}$"
+          },
+          "is_default": {
+            "type": "boolean",
+            "default": false,
+            "description": "true makes this the only default. The first address is always made the default. On PUT, false on the current default leaves the patient with no default."
+          }
+        }
+      },
+      "MobileAddress": {
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "label",
+          "service_types",
+          "address_line1",
+          "address_line2",
+          "city",
+          "state",
+          "pincode",
+          "is_default"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_id": {
+            "type": "string",
+            "description": "The signed-in profile's numeric user id, as a string."
+          },
+          "label": {
+            "type": "string",
+            "enum": [
+              "Home",
+              "Office",
+              "Other"
+            ]
+          },
+          "service_types": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "Medicine",
+                "Home Care",
+                "Sample"
+              ]
+            }
+          },
+          "address_line1": {
+            "type": "string"
+          },
+          "address_line2": {
+            "type": "string",
+            "nullable": true
+          },
+          "city": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "pincode": {
+            "type": "string"
+          },
+          "is_default": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MobileAddressResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MobileAddress"
+          }
+        }
+      },
+      "MobileAddressListResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MobileAddress"
+            }
+          }
+        }
+      },
+      "MobilePhotoFile": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "description": "A JPEG, PNG or WebP image, at most HMIS_MAX_UPLOAD_MB (5 MB by default). The type is read from the bytes."
+          }
+        }
       }
     }
   },
@@ -2846,6 +3502,10 @@
     {
       "name": "Mobile appointments",
       "description": "Facility \u2192 doctor resource \u2192 live slot \u2192 pending booking \u2192 staff decision. UUID IDs; patient account ID is numeric and is never sent for booking."
+    },
+    {
+      "name": "Mobile addresses",
+      "description": "The patient's saved addresses (address book) in the app."
     }
   ]
 }

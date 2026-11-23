@@ -161,6 +161,29 @@ class MobileRegistrationTests(TextedOTPMixin, APITransactionTestCase):
         )
         self.assertEqual(response.status_code, 201, response.data)
 
+    def test_title_error_names_the_titles_that_fit(self):
+        # An adult male picking Master (only for boys under 18).
+        response = self.complete(
+            {**self.payload, "gender": "male", "dob": "1990-01-01", "title": "Master"}
+        )
+        self.assertEqual(response.status_code, 422, response.data)
+        self.assertEqual(
+            response.data["errors"],
+            [
+                {
+                    "field": "title",
+                    "message": "For a male aged 18 or over, choose Mr, Dr or Mx as the title.",
+                }
+            ],
+        )
+        response = self.complete(
+            {**self.payload, "gender": "male", "dob": "2015-01-01", "title": "Mr"}
+        )
+        self.assertEqual(
+            response.data["errors"][0]["message"],
+            "For a male under 18, choose Master or Mx as the title.",
+        )
+
     def test_demographic_email_password_validation(self):
         cases = [
             {"gender": "Other"},

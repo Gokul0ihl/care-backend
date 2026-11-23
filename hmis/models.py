@@ -458,6 +458,45 @@ class PatientSession(models.Model):
         return f"App session {self.id} of account {self.account_id}"
 
 
+class PatientAddress(models.Model):
+    """An address the patient saved in the mobile app's address book (home,
+    office...). It is separate from the registration address on Care's
+    Patient, which the desk and the profile edit own; nothing here changes it.
+    At most one per patient is the default."""
+
+    HOME, OFFICE, OTHER = "Home", "Office", "Other"
+    LABELS = [HOME, OFFICE, OTHER]
+    SERVICE_TYPES = ["Medicine", "Home Care", "Sample"]
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    patient = models.ForeignKey(
+        "emr.Patient", on_delete=models.CASCADE, related_name="saved_addresses"
+    )
+    label = models.CharField(max_length=10, choices=[(x, x) for x in LABELS])
+    service_types = models.JSONField(default=list)
+    address_line1 = models.CharField(max_length=500)
+    address_line2 = models.CharField(max_length=500, blank=True, default="")
+    city = models.CharField(max_length=100)
+    state = models.CharField(max_length=100)
+    pincode = models.CharField(max_length=6)
+    is_default = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-is_default", "created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["patient"],
+                condition=models.Q(is_default=True),
+                name="hmis_one_default_patient_address",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.label} address {self.id}"
+
+
 class MobileAppointmentSubmission(models.Model):
     """Durable idempotency receipt; the appointment itself lives in TokenBooking."""
 

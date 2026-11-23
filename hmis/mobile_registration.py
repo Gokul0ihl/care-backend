@@ -112,11 +112,26 @@ class PersonFields(StrictSerializer):
         return value
 
 
+# The order titles are offered in, for messages.
+TITLE_ORDER = ("Mr", "Master", "Ms", "Mrs", "Dr", "Mx")
+GENDER_WORDS = {"male": "a male", "female": "a female"}
+
+
 def validate_title(title, gender, dob):
-    if title not in allowed_titles(
-        gender, years_old(dob, timezone.localdate()) < ADULT_AGE
-    ):
-        raise ValidationError({"title": "Choose a title that matches gender and age."})
+    minor = years_old(dob, timezone.localdate()) < ADULT_AGE
+    allowed = allowed_titles(gender, minor)
+    if title not in allowed:
+        # Name the titles that do fit, so the app can show a fixable message
+        # (e.g. "Master" is only for boys under 18).
+        who = GENDER_WORDS.get(gender, "this gender")
+        age = f"under {ADULT_AGE}" if minor else f"aged {ADULT_AGE} or over"
+        choices = [t for t in TITLE_ORDER if t in allowed]
+        choices = " or ".join(
+            [", ".join(choices[:-1]), choices[-1]] if len(choices) > 1 else choices
+        )
+        raise ValidationError(
+            {"title": f"For {who} {age}, choose {choices} as the title."}
+        )
 
 
 class RegistrationFields(PersonFields):
@@ -176,6 +191,55 @@ class ProfileFields(PersonFields):
         except DjangoValidationError as exc:
             raise ValidationError("Enter a valid Indian mobile number.") from exc
         return phone
+
+
+def app_name(patient):
+    """The first and last name as the app shows them: its one first-name
+    field carries any middle name. Records without split names fall back to
+    Care's full name split at the first space."""
+    first, last = patient.first_name, patient.last_name
+    if not first:
+        first, _, last = patient.name.strip().partition(" ")
+    if patient.middle_name:
+        first = f"{first} {patient.middle_name}"
+    return first, last
+
+
+def from_app(data, patient):
+    """The app's profile form sends every field back, as GET showed it. Drop
+    the ones that mean "unchanged" so they can't fail validation or rewrite
+    the record:
+
+    - first_name/last_name equal to what GET returned (first_name includes
+      the middle name, so saving it would duplicate it);
+    - gender as GET's display label: "Male"/"Female" become the enum,
+      "Other" (or blank) leaves a non-binary/transgender/other value as it is.
+    """
+    if not isinstance(data, dict):
+        return data
+    data = dict(data)
+    shown_first, shown_last = app_name(patient)
+    for field, shown in (("first_name", shown_first), ("last_name", shown_last)):
+        value = data.get(field)
+        if isinstance(value, str) and " ".join(value.split()) == " ".join(
+            (shown or "").split()
+        ):
+            del data[field]
+    gender = data.get("gender")
+    if isinstance(gender, str) and gender not in GENDERS:
+        label = gender.strip().lower()
+        if label in GENDERS:
+            data["gender"] = label
+        elif label in ("other", "") and patient.gender not in ("male", "female"):
+            del data["gender"]
+        elif label == "other":
+            raise ValidationError(
+                {
+                    "gender": "Choose Male or Female here. For another gender, "
+                    "ask the hospital desk to update your record."
+                }
+            )
+    return data
 
 
 def validated(serializer_class, data, **kwargs):
@@ -349,6 +413,9 @@ def update_profile(principal, data):
             patient.year_of_birth = patient.date_of_birth.year
             patient.meta = {**patient.meta}
             patient.meta.pop("date_of_birth_approximate", None)
+        if "first_name" in data:
+            # The app edits first and middle name as one field (app_name).
+            patient.middle_name = ""
         if {"first_name", "last_name"} & data.keys():
             patient.name = " ".join(
                 filter(

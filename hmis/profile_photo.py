@@ -94,6 +94,36 @@ def start_upload(patient, account, mime_type):
     }
 
 
+def store_upload(patient, account, file, mime_type):
+    """A photo the app sent through the backend (POST /users/me/photo), stored
+    as a finished upload. mime_type is the type read from the file's bytes.
+    The caller saves it to the profile with set_photo."""
+    upload = FileUpload(
+        name="profile_photo",
+        internal_name=f"profile_photo.{PHOTO_TYPES[mime_type]}",
+        file_type=FileTypeChoices.patient.value,
+        associating_id=str(patient.external_id),
+        file_category=FileCategoryChoices.profile_photo.value,
+        meta={
+            "mime_type": mime_type,
+            "source": "mobile_app",
+            "account_id": str(account.id),
+        },
+    )
+    upload.save()
+    upload.files_manager.put_object(upload, file.read(), ContentType=mime_type)
+    upload.upload_completed = True
+    upload.save(skip_internal_name=True)
+    logger.info(
+        "profile_photo.uploaded patient=%s upload=%s bytes=%s mime_type=%s",
+        patient.external_id,
+        upload.external_id,
+        file.size,
+        mime_type,
+    )
+    return upload
+
+
 def s3_client():
     config, bucket = get_client_config(BucketType.PATIENT)
     return boto3.client("s3", **config), bucket

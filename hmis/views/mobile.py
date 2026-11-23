@@ -11,6 +11,7 @@ import re
 from django.conf import settings
 from django.http import Http404
 from rest_framework import exceptions, serializers, status
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -36,12 +37,15 @@ from hmis.mobile_registration import (
     REGISTRATION_LIFETIME,
     ProfileFields,
     StrictSerializer,
+    app_name,
+    from_app,
     registration_proof,
     update_profile,
     validated,
 )
-from hmis.profile_photo import PHOTO_TYPES, photo_url, start_upload
+from hmis.profile_photo import PHOTO_TYPES, photo_url, start_upload, store_upload
 from hmis.services import display_numbers
+from hmis.uploads import validate_image_upload
 
 GENDERS = {"male": "Male", "female": "Female"}
 BLOOD_GROUPS = {
@@ -139,11 +143,7 @@ def phone_from(request):
 def app_user(patient, account_id, numbers=None):
     """A Care patient in the app's user shape (usersApi.ts UserProfile),
     plus the number the hospital knows them by."""
-    first, last = patient.first_name, patient.last_name
-    if not first:
-        first, _, last = patient.name.strip().partition(" ")
-    if patient.middle_name:
-        first = f"{first} {patient.middle_name}"
+    first, last = app_name(patient)
     number = (numbers or display_numbers([patient.id])).get(patient.id)
     has_birth = patient.date_of_birth or patient.year_of_birth
     return {
@@ -245,7 +245,9 @@ class LogoutView(PublicMobileView):
 
 class MeView(MobileView):
     def patch(self, request):
-        data = validated(ProfileFields, request.data, partial=True)
+        data = validated(
+            ProfileFields, from_app(request.data, request.user.patient), partial=True
+        )
         patient = update_profile(request.user, data)
         return ok(app_user(patient, request.user.account.id), "Profile updated")
 
@@ -270,6 +272,29 @@ class ProfilePhotoUploadView(MobileView):
             request.user.patient, request.user.account, data["mime_type"]
         )
         return ok(upload, "Upload the photo, then save it", status.HTTP_201_CREATED)
+
+
+class PhotoView(MobileView):
+    """The app's own photo contract (usersApi.ts): POST a multipart "file" or
+    DELETE, each returning the updated user. Same checks and storage as the
+    presigned flow above."""
+
+    parser_classes = [MultiPartParser]
+
+    def post(self, request):
+        file = request.FILES.get("file")
+        if file is None:
+            raise exceptions.ValidationError({"file": "Choose a photo to upload."})
+        mime_type = validate_image_upload(file)
+        upload = store_upload(
+            request.user.patient, request.user.account, file, mime_type
+        )
+        patient = update_profile(request.user, {"profile_photo_id": upload.external_id})
+        return ok(app_user(patient, request.user.account.id), "Photo updated")
+
+    def delete(self, request):
+        patient = update_profile(request.user, {"profile_photo_id": None})
+        return ok(app_user(patient, request.user.account.id), "Photo removed")
 
 
 class FcmTokenView(MobileView):

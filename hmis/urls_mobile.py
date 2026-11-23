@@ -9,10 +9,16 @@ from hmis.views.mobile import (
     FcmTokenView,
     LogoutView,
     MeView,
+    PhotoView,
     ProfilePhotoUploadView,
     RefreshView,
     SendOtpView,
     VerifyOtpView,
+)
+from hmis.views.mobile_addresses import (
+    AddressDefaultView,
+    AddressDetailView,
+    AddressListView,
 )
 from hmis.views.mobile_appointments import (
     MobileAppointmentCancelView,
@@ -81,7 +87,17 @@ urlpatterns = [
     route("auth/logout", LogoutView, "mobile-logout"),
     route("users/me", MeView, "mobile-me"),
     route("users/me/fcm-token", FcmTokenView, "mobile-fcm-token"),
+    route("users/me/profile-photo", ProfilePhotoUploadView, "mobile-profile-photo"),
+    route("users/me/photo", PhotoView, "mobile-photo"),
+    route("addresses", AddressListView, "mobile-addresses"),
     route(
-        "users/me/profile-photo", ProfilePhotoUploadView, "mobile-profile-photo"
+        r"addresses/(?P<address_id>[0-9a-f-]{36})",
+        AddressDetailView,
+        "mobile-address-detail",
+    ),
+    route(
+        r"addresses/(?P<address_id>[0-9a-f-]{36})/default",
+        AddressDefaultView,
+        "mobile-address-default",
     ),
 ]
