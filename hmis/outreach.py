@@ -14,7 +14,6 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, Literal
 
-from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
@@ -33,8 +32,9 @@ from care.emr.resources.patient_identifier.default_expression_evaluator import (
     evaluate_patient_instance_default_values,
 )
 from care.facility.models import Facility
-from care.security.authorization.base import AuthorizationHandler
+from care.security.models import RolePermission
 from care.users.models import User
+from config.errors import AppError
 from hmis.constants import PatientNumberSeries
 from hmis.models import (
     CampParticipant,
@@ -54,8 +54,10 @@ from hmis.models import (
     RegistrationAllergy,
 )
 from hmis.patient_events import record_patient_event
+from hmis.permissions import has_permission
 from hmis.services import display_numbers, issue_patient_number, unit_code
 from hmis.specs import LAST_NAME, NAME_PART
+from hmis.uploads import validate_document_upload, validate_image_upload
 
 EVENT_TYPES = {
     "CAMP": {
@@ -158,8 +160,8 @@ TABLET_SIGNATURE = "Signature"
 THUMB_IMPRESSION = "Thumb impression"
 CONSENT_METHODS = [TABLET_SIGNATURE, "Scanned form", THUMB_IMPRESSION]
 TEST_LOCATIONS = ["camp", "hospital"]
-IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"]
-FILE_MIME_TYPES = [*IMAGE_MIME_TYPES, "application/pdf"]
+# A user whose roles grant exactly this is in camp mode only.
+CAMP_ONLY_PERMISSIONS = {"can_capture_camp_participant"}
 MAX_FORM_FIELDS = 50
 MIN_OPTIONS = 2
 MAX_TEXT_LENGTH = 2000
@@ -252,14 +254,6 @@ class Errors:
 # --- Permissions ---------------------------------------------------------
 
 
-def has_permission(user, facility, permission):
-    """The permission through any role the user holds in the facility (root
-    organization or a department). Superusers have every permission."""
-    return AuthorizationHandler().check_permission_in_facility_organization(
-        [permission], user, facility=facility
-    )
-
-
 def require(user, facility, permission, message):
     if not has_permission(user, facility, permission):
         raise PermissionDenied(message)
@@ -276,10 +270,17 @@ def user_facilities(user):
 
 def capabilities(user):
     """What the user can do with outreach in each of their facilities, and
-    whether camp mode is all they have (the Camp Staff role and nothing else)."""
-    roles = set(
+    whether camp mode is all they have: their roles grant camp capture and no
+    other permission. Decided by permission codes, not role names, so a
+    renamed or new camp-only role still works."""
+    role_ids = set(
         FacilityOrganizationUser.objects.filter(user=user).values_list(
-            "role__name", flat=True
+            "role_id", flat=True
+        )
+    )
+    permissions = set(
+        RolePermission.objects.filter(role_id__in=role_ids).values_list(
+            "permission__slug", flat=True
         )
     )
     rows = []
@@ -303,7 +304,7 @@ def capabilities(user):
     login_user = OutreachEventLogin.objects.filter(user=user).exists()
     return {
         "camp_only": not user.is_superuser
-        and (roles == {"Camp Staff"} or (login_user and not roles)),
+        and (permissions == CAMP_ONLY_PERMISSIONS or (login_user and not role_ids)),
         "facilities": rows,
     }
 
@@ -2178,25 +2179,21 @@ def check_consent(spec, errors):
 
 
 def check_files(spec, files, errors):
-    """The photo (an image) and the consent form (needed unless signed on the
-    tablet), each within the upload limit."""
-    limit = settings.MAX_FILE_UPLOAD_SIZE * 1024 * 1024
-    for key, types in (("photo", IMAGE_MIME_TYPES), ("consent_file", FILE_MIME_TYPES)):
+    """The photo (an image) and the consent form (an image or PDF; needed
+    unless signed on the tablet), each within the upload limit
+    (hmis/uploads.py). The checked type replaces the client's Content-Type, so
+    the stored file records what it really is."""
+    for key, validate in (
+        ("photo", validate_image_upload),
+        ("consent_file", validate_document_upload),
+    ):
         upload = files.get(key)
         if upload is None:
             continue
-        errors.check(
-            upload.size <= limit,
-            key,
-            f"Files can be up to {settings.MAX_FILE_UPLOAD_SIZE} MB",
-        )
-        errors.check(
-            upload.content_type in types,
-            key,
-            "Upload a JPEG, PNG or WebP"
-            if key == "photo"
-            else "Upload a JPEG, PNG, WebP or PDF",
-        )
+        try:
+            upload.content_type = validate(upload)
+        except AppError as exc:
+            errors.add(key, str(exc.detail))
     if (
         spec.consent_method in CONSENT_METHODS
         and spec.consent_method != TABLET_SIGNATURE

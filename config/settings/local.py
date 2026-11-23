@@ -59,8 +59,11 @@ JWKS = JsonWebKey.import_key_set(
     )
 )
 
-# Prints SMS unless .env picks a real backend (e.g. FoxxSMS) and sets USE_SMS=True.
+# Prints SMS to the server console unless .env picks a real backend (e.g.
+# FoxxSMS). OTPs are always random and need SMS, so it is on locally: read the
+# code from the console.
 SMS_BACKEND = env("SMS_BACKEND", default="care.utils.sms.backend.console.ConsoleBackend")
+USE_SMS = env.bool("USE_SMS", default=True)
 
 
 MAINTAIN_PATIENT_PHONE_NUMBER_IDENTIFIER = True

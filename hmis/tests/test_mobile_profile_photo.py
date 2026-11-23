@@ -10,12 +10,15 @@ from rest_framework.test import APITestCase
 
 from care.emr.models import FileUpload, Patient
 from hmis.mobile_auth import start_session
-from hmis.profile_photo import MAX_OPEN_UPLOADS, MAX_PHOTO_BYTES
+from hmis.profile_photo import MAX_OPEN_UPLOADS
 from hmis.tasks import remove_stale_profile_photo_uploads
+from hmis.uploads import max_upload_bytes
 
 BASE = "/api/hmis/mobile/api/v1"
 PHONE = "+919800004444"
 STORED = {"ContentLength": 2048, "ContentType": "image/jpeg"}
+# The start of a real JPEG (SOI + JFIF APP0), as S3 would return it.
+JPEG_HEAD = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
 
 
 @patch(
@@ -44,9 +47,10 @@ class MobileProfilePhotoTests(APITestCase):
         self.assertEqual(response.status_code, 201, response.data)
         return response.data["data"]
 
-    def save(self, photo_id, stored=STORED, **fields):
+    def save(self, photo_id, stored=STORED, head=JPEG_HEAD, **fields):
         with (
             patch("hmis.profile_photo.stored_object", return_value=stored),
+            patch("hmis.profile_photo.stored_head", return_value=head),
             patch("hmis.profile_photo.delete_object") as delete,
         ):
             response = self.client.patch(
@@ -60,7 +64,7 @@ class MobileProfilePhotoTests(APITestCase):
         ticket = self.start("image/png")
         self.assertEqual(ticket["method"], "PUT")
         self.assertEqual(ticket["headers"], {"Content-Type": "image/png"})
-        self.assertEqual(ticket["max_bytes"], MAX_PHOTO_BYTES)
+        self.assertEqual(ticket["max_bytes"], max_upload_bytes())
         upload = FileUpload.objects.get(external_id=ticket["upload_id"])
         self.assertEqual(upload.file_type, "patient")
         self.assertEqual(upload.associating_id, str(self.patient.external_id))
@@ -137,7 +141,7 @@ class MobileProfilePhotoTests(APITestCase):
         self.assertEqual(response.data["errors"][0]["field"], "profile_photo_id")
 
         for stored in (
-            {"ContentLength": MAX_PHOTO_BYTES + 1, "ContentType": "image/jpeg"},
+            {"ContentLength": max_upload_bytes() + 1, "ContentType": "image/jpeg"},
             {"ContentLength": 0, "ContentType": "image/jpeg"},
             {"ContentLength": 10, "ContentType": "text/html"},
         ):
@@ -163,6 +167,15 @@ class MobileProfilePhotoTests(APITestCase):
         self.patient.refresh_from_db()
         self.assertNotEqual(self.patient.city, "Not Saved")
         self.assertNotIn("photo_file_id", self.patient.meta.get("mobile_profile", {}))
+
+    def test_rejects_an_upload_whose_bytes_are_not_the_declared_image(self):
+        photo_id = self.start()["upload_id"]
+        response, delete = self.save(photo_id, head=b"<html><script>")
+        self.assertEqual(response.status_code, 422, response.data)
+        self.assertEqual(response.data["error_code"], "VALIDATION_ERROR")
+        self.assertEqual(response.data["errors"][0]["field"], "profile_photo_id")
+        delete.assert_called_once()
+        self.assertFalse(FileUpload.objects.get(external_id=photo_id).upload_completed)
 
     def test_logs_ids_and_reasons_but_never_urls(self):
         with self.assertLogs("hmis.profile_photo", "INFO") as logs:

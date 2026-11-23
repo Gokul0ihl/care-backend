@@ -3,6 +3,7 @@ from unittest import mock
 from care.emr.models import FileUpload
 from care.utils.tests.base import CareAPITestBase
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 
@@ -20,9 +21,10 @@ class DocumentTests(CareAPITestBase):
         self.patient = self.create_patient(phone_number="+919812345678")
         self.client.force_authenticate(user=self.user)
 
-    def upload(self, content_type="image/jpeg", **data):
+    def upload(self, content_type="image/jpeg", file=None, **data):
         body = {
-            "file": SimpleUploadedFile("card.jpg", JPEG, content_type=content_type),
+            "file": file
+            or SimpleUploadedFile("card.jpg", JPEG, content_type=content_type),
             "category": "payer_card",
             "side": "front",
             "capture_method": "photographed",
@@ -82,10 +84,53 @@ class DocumentTests(CareAPITestBase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("cannot be in the future", str(response.data))
 
-    def test_rejects_other_types_and_choices(self, put_object, delete_object):
+    def test_accepts_a_pdf_id_capture(self, put_object, delete_object):
+        response = self.upload(
+            file=SimpleUploadedFile("id.pdf", b"%PDF-1.4\n%fake", "application/pdf")
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        document = PatientDocument.objects.get()
+        self.assertEqual(document.file.meta["mime_type"], "application/pdf")
+
+    def test_rejects_files_that_are_not_images_or_pdfs(
+        self, put_object, delete_object
+    ):
+        # The bytes decide, not the Content-Type the client claims.
+        for name, content, content_type in (
+            ("fake.jpg", b"<html><script>alert(1)</script>", "image/jpeg"),
+            ("fake.pdf", b"MZ\x90\x00 not a pdf", "application/pdf"),
+        ):
+            with self.subTest(name=name):
+                response = self.upload(
+                    file=SimpleUploadedFile(name, content, content_type)
+                )
+                self.assertEqual(
+                    response.status_code, status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
+                )
+                self.assertEqual(response.data["error_code"], "UPLOAD_TYPE_NOT_ALLOWED")
+                self.assertEqual(
+                    response.data["message"], "Upload a JPEG, PNG, WebP image or a PDF"
+                )
+        self.assertFalse(PatientDocument.objects.exists())
+
+    @override_settings(HMIS_MAX_UPLOAD_MB=1)
+    def test_rejects_images_over_the_size_limit(self, put_object, delete_object):
+        big = JPEG + b"0" * (1024 * 1024)
+        response = self.upload(file=SimpleUploadedFile("big.jpg", big, "image/jpeg"))
+        self.assertEqual(response.status_code, status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+        self.assertEqual(response.data["error_code"], "UPLOAD_TOO_LARGE")
+        self.assertEqual(response.data["status_code"], 413)
+        self.assertFalse(PatientDocument.objects.exists())
+
+    def test_stores_the_detected_type_not_the_claimed_one(
+        self, put_object, delete_object
+    ):
         response = self.upload(content_type="text/plain")
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("JPEG, PNG, WebP or PDF", str(response.data))
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        document = PatientDocument.objects.get()
+        self.assertEqual(document.file.meta["mime_type"], "image/jpeg")
+
+    def test_rejects_unknown_choices(self, put_object, delete_object):
         response = self.upload(side="top")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(PatientDocument.objects.exists())

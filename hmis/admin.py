@@ -3,6 +3,7 @@ from django.contrib import admin
 from hmis.models import (
     ApiKey,
     ArtCouple,
+    AuditEvent,
     BreakGlassAccess,
     MlcSequence,
     PatientDocument,
@@ -60,6 +61,32 @@ class BreakGlassAccessAdmin(admin.ModelAdmin):
 
     list_display = ("user", "patient_id", "reason", "created_date", "expires_at")
     raw_id_fields = ("patient", "user")
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(AuditEvent)
+class AuditEventAdmin(admin.ModelAdmin):
+    """The POH audit trail: read-only, append-only."""
+
+    list_display = (
+        "created_date",
+        "actor_label",
+        "action",
+        "entity_type",
+        "entity_id",
+        "status_code",
+    )
+    list_filter = ("entity_type",)
+    search_fields = ("actor_label", "action", "entity_id")
+    raw_id_fields = ("actor",)
+
+    def has_add_permission(self, request):
+        return False
 
     def has_change_permission(self, request, obj=None):
         return False

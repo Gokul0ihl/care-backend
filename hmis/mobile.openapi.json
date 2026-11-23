@@ -770,7 +770,7 @@
           "Mobile login"
         ],
         "summary": "Send login OTP",
-        "description": "Login and Create Account share this call. Uses Care SMS sender and limits. A successful send does not mean an account exists. Development-only otp is omitted in production.",
+        "description": "Login and Create Account share this call. Uses Care SMS sender and limits. A successful send does not mean an account exists. The OTP is random and only ever sent by SMS; if SMS is not configured the call fails with 503 OTP_SMS_NOT_CONFIGURED.",
         "security": [],
         "responses": {
           "200": {
@@ -885,7 +885,7 @@
               },
               "example": {
                 "mobile": "9876501234",
-                "otp": "456123"
+                "otp": "382915"
               }
             }
           }
@@ -1815,7 +1815,9 @@
         "type": "object",
         "required": [
           "status",
-          "message"
+          "message",
+          "error_code",
+          "status_code"
         ],
         "properties": {
           "status": {
@@ -1826,6 +1828,16 @@
           },
           "message": {
             "type": "string"
+          },
+          "error_code": {
+            "type": "string",
+            "description": "Machine code to branch on, e.g. VALIDATION_ERROR, NOT_AUTHENTICATED, THROTTLED, OTP_SMS_NOT_CONFIGURED. message is for people and may change.",
+            "example": "VALIDATION_ERROR"
+          },
+          "status_code": {
+            "type": "integer",
+            "description": "The HTTP status, repeated in the body.",
+            "example": 422
           },
           "errors": {
             "type": "array",
@@ -2075,7 +2087,7 @@
           "otp": {
             "type": "string",
             "description": "Numeric OTP string; length is backend OTP_LENGTH (currently 6).",
-            "example": "456123"
+            "example": "382915"
           }
         }
       },
@@ -2317,10 +2329,6 @@
             "properties": {
               "mobile": {
                 "type": "string"
-              },
-              "otp": {
-                "type": "string",
-                "description": "Present only when SMS is disabled outside production; fixed development code."
               }
             }
           }

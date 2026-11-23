@@ -28,12 +28,12 @@ REFRESH_GRACE = timedelta(minutes=2)
 
 
 class PatientAccessToken(Token):
-    token_type = "patient_access"
+    token_type = "patient_access"  # noqa: S105  # a token type name, not a secret
     lifetime = settings.PATIENT_ACCESS_TOKEN_LIFETIME
 
 
 class PatientRefreshToken(Token):
-    token_type = "patient_refresh"
+    token_type = "patient_refresh"  # noqa: S105  # a token type name, not a secret
     lifetime = settings.PATIENT_REFRESH_TOKEN_LIFETIME
 
 

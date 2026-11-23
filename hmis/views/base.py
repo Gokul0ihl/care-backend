@@ -7,6 +7,7 @@ from care.emr.api.viewsets.base import emr_exception_handler
 from care.facility.models import Facility
 from care.security.authorization import AuthorizationController
 from care.utils.shortcuts import get_object_or_404
+from hmis.audit import AuditedViewMixin
 
 
 def care_view(viewset_class, request, action, **kwargs):
@@ -41,6 +42,6 @@ def can_on_resource(permission, user, resource):
     return AuthorizationController.call(permission, resource, user)
 
 
-class EmergencyAPIView(APIView):
+class EmergencyAPIView(AuditedViewMixin, APIView):
     def get_exception_handler(self):
         return emr_exception_handler

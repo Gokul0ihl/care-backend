@@ -14,6 +14,7 @@ from care.emr.resources.patient.spec import PatientRetrieveSpec
 from care.security.authorization import AuthorizationController
 from care.utils.shortcuts import get_object_or_404
 from care.utils.time_util import care_now
+from hmis.audit import AuditedViewMixin
 from hmis.constants import (
     TRIAGE_PRIORITY,
     PatientNumberSeries,
@@ -158,7 +159,7 @@ class EmergencyEncounterFilters(filters.FilterSet):
     patient = filters.UUIDFilter(field_name="patient__external_id")
 
 
-class EmergencyEncounterViewSet(MedicoLegalMixin, GenericViewSet):
+class EmergencyEncounterViewSet(AuditedViewMixin, MedicoLegalMixin, GenericViewSet):
     """Emergency encounters: Care encounters with triage set."""
 
     lookup_field = "external_id"

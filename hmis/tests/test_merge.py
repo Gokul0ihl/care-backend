@@ -448,10 +448,29 @@ class PatientMergeTests(CareAPITestBase):
                     "can_list_patients",
                     "can_create_patient",
                     "can_write_patient",
-                    "can_destroy_payment_reconciliation",
+                    "can_merge_patients",
                 ]
             ),
         )
         self.client.force_authenticate(user=supervisor)
         response = self.preview()
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+
+    def test_payment_permission_alone_no_longer_grants_merge(self):
+        cashier = self.create_user()
+        self.attach_role_facility_organization_user(
+            self.organization,
+            cashier,
+            self.create_role_with_permissions(
+                [
+                    "can_list_patients",
+                    "can_create_patient",
+                    "can_write_patient",
+                    "can_destroy_payment_reconciliation",
+                ]
+            ),
+        )
+        self.client.force_authenticate(user=cashier)
+        response = self.preview()
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.data["error_code"], "PERMISSION_DENIED")

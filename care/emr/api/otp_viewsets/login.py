@@ -8,8 +8,9 @@ from django.db.models import Sum
 from drf_spectacular.utils import extend_schema
 from pydantic import BaseModel, Field, field_validator
 from rest_framework.decorators import action
-from rest_framework.exceptions import APIException, Throttled, ValidationError
+from rest_framework.exceptions import Throttled, ValidationError
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
 
 from care.emr.api.viewsets.base import EMRBaseViewSet
 from care.emr.locks.otp import OTPSendLock, OTPVerifyLock
@@ -18,9 +19,32 @@ from care.facility.models.patient import MobileOTP
 from care.utils import sms
 from care.utils.models.validators import mobile_validator
 from care.utils.time_util import care_now
+from config.errors import ServiceUnavailableError
 from config.patient_otp_token import PatientToken
 
 logger = logging.getLogger(__name__)
+
+
+class OTPSmsNotConfiguredError(ServiceUnavailableError):
+    error_code = "OTP_SMS_NOT_CONFIGURED"
+    default_detail = "OTP sign-in is not available: SMS is not configured"
+
+
+class OTPSmsFailedError(ServiceUnavailableError):
+    error_code = "OTP_SMS_FAILED"
+    default_detail = "Error while sending OTP. Contact admin."
+
+
+class OTPClientThrottle(AnonRateThrottle):
+    """Per client IP, across every phone number, on top of the per-number
+    limits in send_otp/check_otp: stops one client texting OTPs to many
+    numbers (SMS pumping) or guessing across them. Generous, because patients
+    on mobile data share carrier IPs. None turns it off (tests)."""
+
+    scope = "otp_client"
+
+    def get_rate(self):
+        return settings.OTP_CLIENT_THROTTLE_RATE
 
 
 def generate_otp(size):
@@ -99,27 +123,21 @@ def send_otp(phone_number, otp_type: type[BaseOTPType]):
         if sent_otps.count() >= otp_type.max_sends():
             raise ValidationError({"phone_number": "Max Retries has exceeded"})
 
-        # The fixed dev code is only for runs that don't send SMS; a texted
-        # code is always random, or anyone could sign in with 456123.
-        otp_value = (
-            generate_otp(settings.OTP_LENGTH)
-            if settings.IS_PRODUCTION or settings.USE_SMS
-            else "456123"
-        )
-        if settings.USE_SMS:
-            try:
-                content = otp_type.render_content(otp_value)
-                sms.send_text_message(
-                    content=content,
-                    recipients=[phone_number],
-                )
-            except Exception as e:
-                logger.error(e)
-                raise ValidationError(
-                    {"error": "Error while sending OTP. Contact admin."}
-                ) from e
-        elif settings.IS_PRODUCTION:
-            raise APIException("SMS Backend not configured")
+        # Every OTP is random and texted. Without SMS no code can reach the
+        # patient, so sending fails closed instead of falling back to a
+        # fixed code anyone could use.
+        if not settings.USE_SMS:
+            raise OTPSmsNotConfiguredError
+        otp_value = generate_otp(settings.OTP_LENGTH)
+        try:
+            sms.send_text_message(
+                content=otp_type.render_content(otp_value),
+                recipients=[phone_number],
+            )
+        except Exception as e:
+            # The backend's error, not the message: it can hold the number.
+            logger.error("OTP SMS send failed: %s", type(e).__name__)
+            raise OTPSmsFailedError from e
 
         # disable all other existing otp before creating a new one
         MobileOTP.objects.filter(phone_number=phone_number, is_used=False).update(
@@ -171,6 +189,7 @@ def check_otp(phone_number, otp):
 class OTPLoginView(EMRBaseViewSet):
     authentication_classes = []
     permission_classes = []
+    throttle_classes = [OTPClientThrottle]
 
     @extend_schema(
         request=OTPRequestBaseSpec,

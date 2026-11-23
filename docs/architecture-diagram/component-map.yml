@@ -1,0 +1,118 @@
+# Architecture-of-record for mu-backend-core, classified against by architecture_diagram.py.
+# Hand-maintained - the diagram workflow only reads this file, never edits it. On each merged PR
+# it regenerates docs/architecture-diagram/c4-diagram.md from this map.
+#
+# Matching: `paths` are fnmatch globs against the POSIX repo-relative path (`*` already crosses
+# `/`). First match in declaration order wins, so list narrower components before broader ones.
+#
+# Containers are deployables or cross-cutting concerns, not business features. Components are
+# the features/modules inside them. `depends_on` names other components or external_systems.
+#
+# Setup writes a first map from the repo's real layout. For an existing repo that map is a reading
+# of the code, not a confirmed fact - a human checks it before the first diagram is trusted.
+version: 1
+
+containers:
+  - id: hmis
+    name: POH HMIS app (hmis/, /api/hmis/)
+    components:
+      - id: hmis_mobile
+        name: Patient mobile API
+        paths:
+          - "hmis/mobile*"
+          - "hmis/profile_photo.py"
+          - "hmis/urls_mobile.py"
+          - "hmis/views/mobile*"
+        depends_on: [hmis_registration, care_emr, s3]
+      - id: hmis_emergency
+        name: Emergency registration and conversion
+        paths:
+          - "hmis/views/emergency.py"
+        depends_on: [hmis_registration, care_emr]
+      - id: hmis_merge
+        name: Patient merge
+        paths:
+          - "hmis/merge.py"
+          - "hmis/views/patient_merge.py"
+        depends_on: [hmis_registration, hmis_documents, hmis_billing, care_emr]
+      - id: hmis_documents
+        name: Desk documents
+        paths:
+          - "hmis/views/documents.py"
+        depends_on: [care_emr, s3]
+      - id: hmis_billing
+        name: Billing masters and rules
+        paths:
+          - "hmis/billing*"
+          - "hmis/concessions.py"
+          - "hmis/management/commands/setup_billing.py"
+        depends_on: [care_emr]
+      - id: hmis_outreach
+        name: Outreach events and camps
+        paths:
+          - "hmis/outreach.py"
+          - "hmis/views/outreach.py"
+        depends_on: [hmis_registration, care_emr]
+      - id: hmis_lab
+        name: Lab catalogue
+        paths:
+          - "hmis/lab_catalogue.py"
+          - "hmis/views/lab.py"
+          - "hmis/management/commands/*lab_catalogue.py"
+        depends_on: [care_emr]
+      - id: hmis_access
+        name: API keys, app server, restriction and break-glass
+        paths:
+          - "hmis/api_keys.py"
+          - "hmis/app_server.py"
+          - "hmis/restricted.py"
+          - "hmis/urls_legacy.py"
+          - "hmis/views/api_keys.py"
+          - "hmis/views/app.py"
+          - "hmis/views/restricted.py"
+          - "hmis/management/commands/setup_app_server.py"
+        depends_on: [care_security, care_emr]
+      - id: hmis_registration
+        name: Registration desk, patient numbers, PIN directory, appointments desk (rest of hmis/)
+        paths:
+          - "hmis/**"
+        depends_on: [care_emr, care_security, sms, data_gov_in]
+  - id: care
+    name: Upstream CARE (care/, /api/v1/)
+    components:
+      - id: care_security
+        name: Roles, permissions, authorization
+        paths:
+          - "care/security/**"
+          - "care/users/**"
+        depends_on: []
+      - id: care_emr
+        name: CARE EMR (patients, encounters, scheduling, billing, files)
+        paths:
+          - "care/emr/**"
+          - "care/facility/**"
+          - "care/audit_log/**"
+        depends_on: [care_security, s3]
+      - id: care_other
+        name: CARE utilities and shared code
+        paths:
+          - "care/**"
+        depends_on: []
+  - id: config
+    name: Django project config, routing and Celery
+    components:
+      - id: config
+        name: Settings, URLs, auth, Celery app
+        paths:
+          - "config/**"
+          - "manage.py"
+          - "plug_config.py"
+        depends_on: [hmis_registration, care_emr, care_security]
+
+external_systems:
+  - id: s3
+    name: S3 / MinIO object storage
+  - id: sms
+    name: SMS provider
+  - id: data_gov_in
+    name: data.gov.in PIN directory API

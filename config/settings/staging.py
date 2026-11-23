@@ -1,9 +1,6 @@
 from .deployment import *  # noqa
 
-ALLOWED_HOSTS = ["*"]
-
-# Your stuff...
-# ------------------------------------------------------------------------------
+# ALLOWED_HOSTS comes from DJANGO_ALLOWED_HOSTS (deployment.py); "*" is refused.
 
 IS_PRODUCTION = True
 

@@ -20,6 +20,9 @@ MAX_FAVORITES_PER_LIST = env.int("MAX_FAVORITES_PER_LIST", default=50)
 
 # Maximum file upload size in MB
 MAX_FILE_UPLOAD_SIZE = env.int("MAX_FILE_UPLOAD_SIZE", default=5)
+# POH uploads, up to this many MB (enforced in hmis/uploads.py): documents
+# (ID capture, consent forms) may be images or PDF; photos only images.
+HMIS_MAX_UPLOAD_MB = env.int("HMIS_MAX_UPLOAD_MB", default=10)
 
 LOCATION_MAX_DEPTH = env.int("LOCATION_MAX_DEPTH", default=10)
 

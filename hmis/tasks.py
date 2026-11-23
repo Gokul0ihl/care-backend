@@ -7,6 +7,7 @@ from django.utils import timezone
 from care.emr.models import TokenBooking
 from care.utils.sms import send_text_message
 from care.utils.time_util import care_now
+from hmis.constants import NO_PHONE
 from hmis.contact import is_desk_phone
 from hmis.pincodes import refresh_from_api
 
@@ -32,7 +33,7 @@ def send_appointment_reminders():
             continue
         if (
             is_desk_phone(booking.patient.phone_number)
-            or booking.patient.mobile_owner == "No phone"
+            or booking.patient.mobile_owner == NO_PHONE
         ):
             continue
         start = timezone.localtime(booking.token_slot.start_datetime)

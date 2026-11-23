@@ -3,6 +3,7 @@ from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 
+from care.emr.tests.otp_helpers import TextedOTPMixin
 from care.facility.models.patient import MobileOTP
 from care.utils.tests.base import CareAPITestBase
 
@@ -11,11 +12,12 @@ from care.utils.tests.base import CareAPITestBase
     OTP_REPEAT_WINDOW=60,
     OTP_MAX_REPEATS_WINDOW=3,
     OTP_LENGTH=6,
-    USE_SMS=False,
+    USE_SMS=True,
     IS_PRODUCTION=False,
 )
-class OTPResetPasswordAPITestCase(CareAPITestBase):
+class OTPResetPasswordAPITestCase(TextedOTPMixin, CareAPITestBase):
     def setUp(self):
+        super().setUp()
         self.user = self.create_user(
             username="testuser", phone_number="+919876543210", password="OldPass123!"
         )
@@ -24,7 +26,6 @@ class OTPResetPasswordAPITestCase(CareAPITestBase):
         self.new_password = "NewPass123!"
         self.send_otp_url = reverse("otp-password-reset-send")
         self.confirm_otp_url = reverse("otp-password-reset-confirm")
-        self.otp = "456123"  # As per settings in override, OTP will be this value
 
     def _send(self, phone_number=None):
         return self.client.post(
@@ -91,7 +92,7 @@ class OTPResetPasswordAPITestCase(CareAPITestBase):
         When OTP confirmation is done with valid OTP,
         password should be reset successfully."""
         self._send()
-        response = self._confirm(otp=self.otp)
+        response = self._confirm(otp=self.latest_otp(self.phone_number))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password(self.new_password))
@@ -111,7 +112,9 @@ class OTPResetPasswordAPITestCase(CareAPITestBase):
         not with invalid phone number error, to avoid leaking information about registered phone numbers.
         """
         self._send(phone_number="+919876543211")
-        response = self._confirm(otp=self.otp, phone_number="+919876543211")
+        response = self._confirm(
+            otp=self.latest_otp("+919876543211"), phone_number="+919876543211"
+        )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(str(response.data["errors"][0]["msg"]["otp"]), "Invalid OTP")
 
@@ -128,7 +131,7 @@ class OTPResetPasswordAPITestCase(CareAPITestBase):
             password="AnotherPass123!",
         )
         self._send()
-        response = self._confirm(otp=self.otp)
+        response = self._confirm(otp=self.latest_otp(self.phone_number))
         self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
         self.assertIn(
             "Multiple users linked to this phone number", response.data["error"]
@@ -146,7 +149,9 @@ class OTPResetPasswordAPITestCase(CareAPITestBase):
             password="AnotherPass123!",
         )
         self._send()
-        response = self._confirm(otp=self.otp, username="testuser")
+        response = self._confirm(
+            otp=self.latest_otp(self.phone_number), username="testuser"
+        )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password(self.new_password))
@@ -164,7 +169,9 @@ class OTPResetPasswordAPITestCase(CareAPITestBase):
             password="AnotherPass123!",
         )
         self._send()
-        response = self._confirm(otp=self.otp, username="invalidusername")
+        response = self._confirm(
+            otp=self.latest_otp(self.phone_number), username="invalidusername"
+        )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn(
             "No User with this username linked to this phone number",
@@ -190,7 +197,7 @@ class OTPResetPasswordAPITestCase(CareAPITestBase):
         )
 
         # OTP is now burned, so the correct value no longer works.
-        correct = self._confirm(otp=self.otp)
+        correct = self._confirm(otp=self.latest_otp(self.phone_number))
         self.assertEqual(correct.status_code, status.HTTP_400_BAD_REQUEST)
         self.user.refresh_from_db()
         self.assertFalse(self.user.check_password(self.new_password))
@@ -206,10 +213,12 @@ class OTPResetPasswordAPITestCase(CareAPITestBase):
             password="AnotherPass123!",
         )
         self._send()
-        conflict = self._confirm(otp=self.otp)
+        conflict = self._confirm(otp=self.latest_otp(self.phone_number))
         self.assertEqual(conflict.status_code, status.HTTP_409_CONFLICT)
 
-        retry = self._confirm(otp=self.otp, username="testuser")
+        retry = self._confirm(
+            otp=self.latest_otp(self.phone_number), username="testuser"
+        )
         self.assertEqual(retry.status_code, status.HTTP_200_OK)
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password(self.new_password))
@@ -222,8 +231,12 @@ class OTPResetPasswordAPITestCase(CareAPITestBase):
         instead of crashing with AttributeError on user.set_password().
         """
         phone_number = "+919876543211"
-        MobileOTP.objects.create(phone_number=phone_number, otp=self.otp)
-        response = self._confirm(otp=self.otp, phone_number=phone_number)
+        MobileOTP.objects.create(
+            phone_number=phone_number, otp=self.latest_otp(self.phone_number)
+        )
+        response = self._confirm(
+            otp=self.latest_otp(self.phone_number), phone_number=phone_number
+        )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(
             response.data["errors"][0]["msg"]["error"],

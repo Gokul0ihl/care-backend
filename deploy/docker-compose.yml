@@ -7,24 +7,18 @@
 # when it changes, sets BACKEND_IMAGE in .env and runs docker compose up -d.
 # Never run `docker compose pull` there: the backend image only exists locally.
 #
-# care-modification branch: this stack runs on the same EC2 box as the main
-# one, in its own directory. It has its own project name (so its containers and
-# volumes don't collide with the main stack's) and its own host ports: backend
-# on 9001, Postgres on loopback 5433.
-name: ihl-hims-care-modification
+# mu-backend-core runs on the same EC2 box as the older care-backend stacks, in
+# its own directory (~/mu-backend-core). It has its own project name, so its
+# containers and volumes don't collide with theirs, and its own host ports:
+# backend on 9002, Postgres on loopback 5434. Override them in .env with
+# STACK_NAME, BACKEND_HOST_PORT and DB_HOST_PORT (keep POSTGRES_PORT=5432:
+# that's the port inside the compose network).
+name: ${STACK_NAME:-mu-backend-core}
 
-# Full debug mode for the dev box: Django DEBUG (tracebacks in error
-# responses), DEBUG logging including every SQL query, request timings, and
-# debug-level gunicorn and celery logs. These override .env. Turn it off by
-# deleting the `environment: *debug` lines below. Never keep it on a box with
-# real patient data: error pages and logs then include request data and settings.
-x-debug: &debug
-  DJANGO_DEBUG: "True"
-  DJANGO_LOG_LEVEL: DEBUG
-  DJANGO_DB_LOG_LEVEL: DEBUG
-  ENABLE_REQUEST_TIME_LOGGING: "True"
-  GUNICORN_LOG_LEVEL: debug
-  CELERY_LOG_LEVEL: debug
+# Debug mode is off. Django DEBUG shows tracebacks and settings in error
+# responses, and DEBUG logging writes every SQL query (with patient data) to
+# the logs. To debug for a short while on a box with no real patient data, set
+# DJANGO_DEBUG / DJANGO_LOG_LEVEL in the box's env file, then remove them again.
 
 services:
   db:
@@ -45,7 +39,7 @@ services:
     # Published on the EC2 host's loopback only (not public) - reach it via an
     # SSH tunnel (e.g. pgAdmin's SSH Tunnel tab), never via the security group.
     ports:
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${DB_HOST_PORT:-5434}:5432"
 
   redis:
     image: redis:8-alpine
@@ -62,11 +56,10 @@ services:
   backend:
     image: ${BACKEND_IMAGE}
     env_file: .env
-    environment: *debug
     entrypoint: ["bash", "start.sh"]
     restart: unless-stopped
     ports:
-      - "9001:9000"
+      - "${BACKEND_HOST_PORT:-9002}:9000"
     depends_on:
       db:
         condition: service_healthy
@@ -78,7 +71,6 @@ services:
   celery-worker:
     image: ${BACKEND_IMAGE}
     env_file: .env
-    environment: *debug
     entrypoint: ["bash", "celery_worker.sh"]
     restart: unless-stopped
     depends_on:
@@ -90,7 +82,6 @@ services:
   celery-beat:
     image: ${BACKEND_IMAGE}
     env_file: .env
-    environment: *debug
     entrypoint: ["bash", "celery_beat.sh"]
     restart: unless-stopped
     depends_on:

@@ -1,1 +1,27 @@
 data/*
+# G19 kit: Cursor's AI never reads these files - they hold credentials by nature. The same list as
+# .claude/settings.json's deny rules; the AI PR review withholds these and more (pr_review.py SENSITIVE_PATH).
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.ppk
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+*.tfvars
+*.tfstate
+.mcp.json
+.npmrc
+.pypirc
+.netrc
+.git-credentials
+.htpasswd

@@ -1,2 +1,3 @@
-* text=auto
+# LF everywhere (G19 kit), so diffs show content, not Windows line endings.
+* text=auto eol=lf
 *.sh text eol=lf

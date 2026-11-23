@@ -84,6 +84,9 @@ class PatientSummaryView(EmergencyAPIView):
     """The patient number and last visit of each search result, in one call.
     Unknown, deleted and not viewable patients are left out."""
 
+    # POST only to carry the id list; nothing changes, so nothing is audited.
+    audit_writes = False
+
     def post(self, request):
         spec = PatientSummarySpec.model_validate(request.data)
         # Narrow rows (Patient.list_deferred_fields), keeping the desk

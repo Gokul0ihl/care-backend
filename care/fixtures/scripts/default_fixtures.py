@@ -27,7 +27,7 @@ def log(message):
 
 
 def load_fixtures(base):  # noqa: PLR0915, PLR0912
-    password = "Ohcn@123"
+    password = "Ohcn@123"  # noqa: S105  # dev fixtures only; load_fixtures refuses to run in production
 
     geo_organization = base.create_organization(
         org_type=OrganizationTypeChoices.govt.value, name="Kerala"

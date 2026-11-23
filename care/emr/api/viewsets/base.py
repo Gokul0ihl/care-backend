@@ -21,12 +21,20 @@ from care.emr.resources.base import EMRResource
 from care.emr.resources.form_submission.spec import FormSubmissionStatusChoices
 from care.emr.tagging.base import SingleFacilityTagManager
 from care.utils.shortcuts import get_object_or_404
+from config.errors import add_envelope, internal_error_response
 
 
 def emr_exception_handler(exc, context):
     if isinstance(exc, DjangoValidationError):
         exc = RestFrameworkValidationError(detail={"detail": get_error_detail(exc)[0]})
+    response = emr_error_response(exc, context)
+    if response is None:
+        # DEBUG keeps Django's traceback page for local development.
+        return None if settings.DEBUG else internal_error_response(exc, context)
+    return add_envelope(response, exc)
 
+
+def emr_error_response(exc, context):
     if isinstance(exc, ValidationError):
         return Response({"errors": json.loads(exc.json())}, status=400)
     if isinstance(exc, Http404):
