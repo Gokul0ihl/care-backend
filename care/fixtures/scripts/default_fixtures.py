@@ -64,6 +64,8 @@ def load_fixtures(base):  # noqa: PLR0915, PLR0912
         geo_organization.id,
         name="Lajpat Nagar",
         facility_type="Private Hospital",
+        # Public, so the mobile app lists it; otherwise create_facility picks at random.
+        is_public=True,
     )
     facility_id = facility.id
     set_up_facility(base, facility_id, "LN")
